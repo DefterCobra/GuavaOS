@@ -32,23 +32,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .ico.store { background: linear-gradient(#fff, #d9dde5); border-radius: 4px; width: 28px; height: 30px; box-shadow: inset 0 -10px 0 #7a8ca8 inset; opacity: .95; }
 .ico.bin { background: rgba(255,255,255,.88); border-radius: 4px 4px 8px 8px; width: 24px; height: 30px; }
 
-.widget { position: absolute; left: 22px; bottom: 22px; display: flex; gap: 8px; align-items: center; font-size: 17px; text-shadow: 0 1px 3px #000; z-index: 8000; }
+.widget, .tray { background: rgba(40, 44, 60, 0.45); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 10px 40px rgba(0,0,0,.35); border-radius: 14px; padding: 0 16px; height: 60px; }
+.widget { position: absolute; left: 14px; bottom: 10px; display: flex; gap: 8px; align-items: center; font-size: 17px; z-index: 8000; }
 .sun { font-size: 24px; }
-.tray { position: absolute; right: 22px; bottom: 22px; display: flex; gap: 22px; align-items: center; font-size: 18px; text-shadow: 0 1px 3px #000; z-index: 8000; }
-
-/* start menu */
-.start { position: absolute; bottom: 82px; left: 50%; transform: translateX(-50%); width: min(560px, 94vw); height: min(520px, 70vh); border-radius: 14px; padding: 22px; z-index: 9500; display: flex; flex-direction: column; gap: 14px; animation: pop .18s ease-out; background: rgba(30, 34, 50, 0.55); }
-@keyframes pop { from { opacity: 0; transform: translate(-50%, 16px); } }
-.start-search { width: 100%; padding: 10px 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.1); color: #fff; outline: none; user-select: text; }
-.start-search::placeholder { color: #c8cfe0; }
-.sec { font-weight: 600; font-size: 14px; }
-.grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px; border-radius: 8px; font-size: 12px; }
-.grid button:hover { background: rgba(255,255,255,.12); }
-.start-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 10px 6px 0; border-top: 1px solid rgba(255,255,255,.12); }
-.user { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.avatar { width: 30px; height: 30px; border-radius: 50%; background: #e9a35a; display: grid; place-items: center; font-weight: 700; }
-.power { font-size: 18px; width: 36px; height: 36px; border-radius: 8px; } .power:hover { background: rgba(255,255,255,.12); }
+.tray { position: absolute; right: 14px; bottom: 10px; display: flex; gap: 22px; align-items: center; font-size: 18px; z-index: 8000; }
 
 /* windows */
 .window { position: absolute; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 20px 60px rgba(0,0,0,.5); background: #1b1e2b; transition: opacity .15s, transform .15s; }
@@ -70,3 +57,35 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 body:has(.titlebar:active) .frame { pointer-events: none; }
 
 @media (max-width: 600px) { .tray b { display: none; } .widget { display: none; } .grid { grid-template-columns: repeat(4, 1fr); } }
+
+/* start menu */
+.start { position: absolute; bottom: 82px; left: 50%; transform: translateX(-50%); width: min(560px, 94vw); height: min(300px, 70vh); border-radius: 16px; padding: 20px 22px; z-index: 9500; display: flex; gap: 16px; animation: pop .18s ease-out; background: rgba(120, 150, 200, 0.28); }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, 16px); } }
+.start hr { border: 0; border-top: 2px solid #fff; margin: 12px 0 10px; }
+.sec { font-weight: 600; font-size: 14px; letter-spacing: .02em; }
+.start-left { flex: 1.5; display: flex; flex-direction: column; min-width: 0; }
+.vline { width: 2px; background: #fff; border-radius: 1px; }
+.start-right { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.recent { display: flex; gap: 10px; margin-top: 10px; }
+.recent button { text-align: left; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.22); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.recent button b { font-weight: 500; } .recent small { font-size: 11px; letter-spacing: .03em; }
+.recent button:hover, .applist button:hover, .pins button:hover { background: rgba(255,255,255,.3); }
+.pinned { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.pins { display: flex; gap: 18px; align-items: center; }
+.pins button { border-radius: 10px; padding: 4px; display: grid; place-items: center; min-width: 52px; height: 52px; }
+.phone { font-size: 46px; line-height: 1; }
+.yt { width: 52px; height: 36px; background: #f00; border-radius: 9px; display: grid; place-items: center; }
+.yt i { border-left: 14px solid #fff; border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 3px; }
+.next { font-size: 40px; line-height: 1; width: 30px; }
+.dots { display: flex; gap: 12px; justify-content: center; margin-top: 4px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; } .dots i.on { background: #fff; }
+.start-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; }
+.pwr { display: flex; gap: 10px; } .pwr button, .usr { font-size: 30px; line-height: 1; width: 40px; height: 36px; border-radius: 8px; display: grid; place-items: center; }
+.pwr button:hover, .usr:hover { background: rgba(255,255,255,.2); }
+.allhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.start-search { width: 100%; max-width: 98px; padding: 5px 10px; border-radius: 6px; border: 0; background: rgba(255,255,255,.28); color: #fff; outline: none; font-size: 13px; user-select: text; }
+.start-search::placeholder { color: #fff; }
+.applist { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.applist button { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 14px; text-align: left; }
+.ico.big { transform: scale(1.3); } .ico.sm { transform: scale(.8); margin: -3px; }
+.off { position: absolute; inset: 0; background: #000; z-index: 99999; display: grid; place-items: center; color: #999; font-size: 14px; cursor: pointer; }

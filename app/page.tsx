@@ -59,6 +59,9 @@ function Browser() {
 export default function Desktop() {
   const [wins, setWins] = useState<Win[]>([]);
   const [startOpen, setStartOpen] = useState(false);
+  const [pinPage, setPinPage] = useState(0);
+  const [query, setQuery] = useState('');
+  const [off, setOff] = useState<null | 'sleep' | 'off'>(null);
   const [time, setTime] = useState('');
   const zTop = useRef(10);
   const nextId = useRef(1);
@@ -140,18 +143,70 @@ export default function Desktop() {
 
       {startOpen && (
         <div className="start glass">
-          <input className="start-search" placeholder="Search for apps, settings, and documents" />
-          <div className="sec">Pinned</div>
-          <div className="grid">
-            <button onClick={openChrome}><ChromeIcon size={34} /><span>Chrome</span></button>
-            <button onClick={noop}><div className="ico folder" /><span>Files</span></button>
-            <button onClick={noop}><div className="ico store" /><span>Store</span></button>
-            <button onClick={noop}><div className="ico bin" /><span>Recycle Bin</span></button>
+          <div className="start-left">
+            <div className="sec">RECENT</div>
+            <div className="recent">
+              <button onClick={noop}><b>numpy.py</b><small>12 D AGO</small></button>
+              <button onClick={noop}><b>calc.cpp</b><small>15 D AGO</small></button>
+            </div>
+            <hr />
+            <div className="sec">PINNED</div>
+            <div className="pinned">
+              <div className="pins">
+                {pinPage === 0 ? (
+                  <>
+                    <button onClick={openChrome} title="Chrome"><ChromeIcon size={46} /></button>
+                    <button onClick={noop} title="Phone"><span className="phone">✆</span></button>
+                    <button onClick={noop} title="YouTube"><span className="yt"><i /></span></button>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={noop} title="Files"><div className="ico folder big" /></button>
+                    <button onClick={noop} title="Store"><div className="ico store big" /></button>
+                    <button onClick={noop} title="Recycle Bin"><div className="ico bin big" /></button>
+                  </>
+                )}
+              </div>
+              <button className="next" onClick={() => setPinPage((p) => 1 - p)} title="Next">›</button>
+            </div>
+            <div className="dots"><i className={pinPage === 0 ? 'on' : ''} /><i className={pinPage === 1 ? 'on' : ''} /></div>
+            <hr />
+            <div className="start-foot">
+              <div className="pwr">
+                <button onClick={() => { setStartOpen(false); setOff('off'); }} title="Shut down">⏻</button>
+                <button onClick={() => { setStartOpen(false); setOff('sleep'); }} title="Sleep">☾</button>
+                <button onClick={() => location.reload()} title="Restart">↻</button>
+              </div>
+              <button className="usr" title="Account">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.5" /><path d="M3 22c0-5 4-8 9-8s9 3 9 8z" /></svg>
+              </button>
+            </div>
           </div>
-          <div className="start-foot">
-            <div className="user"><div className="avatar">G</div>Guava User</div>
-            <button className="power" onClick={() => location.reload()} title="Restart">⏻</button>
+          <div className="vline" />
+          <div className="start-right">
+            <div className="allhead">
+              <span className="sec">ALL APPS</span>
+              <input className="start-search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <div className="applist">
+              {[
+                { n: 'Chrome', i: <ChromeIcon size={26} />, f: openChrome },
+                { n: 'Files', i: <div className="ico folder sm" />, f: noop },
+                { n: 'Store', i: <div className="ico store sm" />, f: noop },
+                { n: 'Recycle Bin', i: <div className="ico bin sm" />, f: noop },
+              ]
+                .filter((a) => a.n.toLowerCase().includes(query.trim().toLowerCase()))
+                .map((a) => (
+                  <button key={a.n} onClick={a.f}>{a.i}<span>{a.n}</span></button>
+                ))}
+            </div>
           </div>
+        </div>
+      )}
+
+      {off && (
+        <div className="off" onClick={() => setOff(null)} onKeyDown={() => setOff(null)}>
+          <span>{off === 'off' ? 'Powered off. Click to power on' : 'Sleeping. Click to wake'}</span>
         </div>
       )}
 
