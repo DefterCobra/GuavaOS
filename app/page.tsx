@@ -354,7 +354,10 @@ function NotepadApp({ file }: { file?: string }) {
 
 /* ================= settings ================= */
 
-function SettingsApp({ wall, setWall, uptime }: { wall: number; setWall: (i: number) => void; uptime: number }) {
+function SettingsApp({ wall, setWall, theme, setTheme, uptime }: {
+  wall: number; setWall: (i: number) => void;
+  theme: 'light' | 'dark'; setTheme: (t: 'light' | 'dark') => void; uptime: number;
+}) {
   const [pane, setPane] = useState<'look' | 'about'>('look');
   const mm = String(Math.floor(uptime / 60)).padStart(2, '0');
   const ss = String(uptime % 60).padStart(2, '0');
@@ -376,7 +379,16 @@ function SettingsApp({ wall, setWall, uptime }: { wall: number; setWall: (i: num
                 </div>
               ))}
             </div>
-            <h4>Theme</h4>
+            <h4>System Theme</h4>
+            <div className="themebtns">
+              <button className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')} title="Whitish blurs behind the start menu and dock">
+                <span className="tswatch light" />Light
+              </button>
+              <button className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')} title="Darkish blurs behind the start menu and dock">
+                <span className="tswatch dark" />Dark
+              </button>
+            </div>
+            <h4>Accent</h4>
             <div style={{ fontSize: 13, color: '#9aa5b8' }}>Pink & Guava Green (default). Dark mode ships when the fruit ripens.</div>
           </>
         ) : (
@@ -532,9 +544,10 @@ function PaintApp() {
 
 /* ================= app content switch ================= */
 
-function AppBody({ w, openFile, closeWin, wall, setWall, uptime }: {
+function AppBody({ w, openFile, closeWin, wall, setWall, theme, setTheme, uptime }: {
   w: Win; openFile: (name: string) => void; closeWin: (id: number) => void;
-  wall: number; setWall: (i: number) => void; uptime: number;
+  wall: number; setWall: (i: number) => void;
+  theme: 'light' | 'dark'; setTheme: (t: 'light' | 'dark') => void; uptime: number;
 }) {
   switch (w.app) {
     case 'chrome': return <Browser />;
@@ -542,7 +555,7 @@ function AppBody({ w, openFile, closeWin, wall, setWall, uptime }: {
     case 'files': return <FilesApp onOpenFile={openFile} />;
     case 'calc': return <CalcApp />;
     case 'notes': return <NotepadApp file={w.extra} />;
-    case 'sets': return <SettingsApp wall={wall} setWall={setWall} uptime={uptime} />;
+    case 'sets': return <SettingsApp wall={wall} setWall={setWall} theme={theme} setTheme={setTheme} uptime={uptime} />;
     case 'snake': return <SnakeApp />;
     case 'paint': return <PaintApp />;
   }
@@ -573,6 +586,8 @@ export default function Desktop() {
   const [pinPage, setPinPage] = useState(0);
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [wall, setWall] = useState(0);
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [appsOpen, setAppsOpen] = useState(false);
   const [time, setTime] = useState(new Date());
   const [bootedAt] = useState(() => Date.now());
   const [uptime, setUptime] = useState(0);
@@ -719,10 +734,10 @@ export default function Desktop() {
 
   return (
     <div
-      className="desktop"
+      className={'desktop theme-' + theme}
       onPointerDown={(e) => {
         const t = e.target as HTMLElement;
-        if (!t.closest('.start, .dock, .ctx')) { setStartOpen(false); setCtx(null); setSelIcon(null); }
+        if (!t.closest('.start, .dock, .ctx, .appsmenu')) { setStartOpen(false); setAppsOpen(false); setCtx(null); setSelIcon(null); }
       }}
       onContextMenu={(e) => {
         const t = e.target as HTMLElement;
@@ -776,7 +791,7 @@ export default function Desktop() {
               <button className="x" onClick={() => close(w.id)}>✕</button>
             </div>
           </div>
-          <AppBody w={w} openFile={openFile} closeWin={close} wall={wall} setWall={setWall} uptime={uptime} />
+          <AppBody w={w} openFile={openFile} closeWin={close} wall={wall} setWall={setWall} theme={theme} setTheme={setTheme} uptime={uptime} />
           {!w.max && (
             <div
               className="resize-h"
@@ -865,6 +880,17 @@ export default function Desktop() {
         </div>
       )}
 
+      {/* all-apps menu (hamburger) */}
+      {appsOpen && (
+        <div className="appsmenu glass" onPointerDown={(e) => e.stopPropagation()}>
+          {(Object.keys(APPS) as AppId[]).map((a) => (
+            <button key={a} onClick={() => { openApp(a); setAppsOpen(false); }} title={APPS[a].name}>
+              <AppIcon app={a} size={24} /><span>{APPS[a].name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* weather widget */}
       <div className="widget">
         <span className="sun">⛅</span>
@@ -876,10 +902,13 @@ export default function Desktop() {
 
       {/* dock */}
       <div className="dock glass">
-        <button className="dock-start" onClick={() => setStartOpen((s) => !s)} title="Start">
+        <button className="dock-start" onClick={() => { setStartOpen((s) => !s); setAppsOpen(false); }} title="Start">
           <div className="winlogo"><i /><i /><i /><i /></div>
         </button>
-        <button onClick={() => { setStartOpen(true); }} title="Search"><div className="ring" /></button>
+        <button onClick={() => { setStartOpen(true); setAppsOpen(false); }} title="Search"><div className="ring" /></button>
+        <button onClick={() => { setAppsOpen((a) => !a); setStartOpen(false); }} title="Menu">
+          <div className="burger"><i /><i /><i /></div>
+        </button>
         <div className="sep" />
         {DOCK.map((d, k) =>
           d === 'sep' ? <div key={k} className="sep" /> : (
