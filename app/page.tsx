@@ -18,6 +18,7 @@ const APPS: Record<AppId, { name: string; w: number; h: number; minW: number; mi
 };
 
 const WALLPAPERS = [
+  { name: 'Silk', bg: 'url("wallpapers/silk.jpg") center / cover no-repeat' },
   { name: 'Guava', bg: 'radial-gradient(ellipse 55% 65% at 78% 78%, #ff5d8f 0%, #c2447a 40%, transparent 74%), radial-gradient(ellipse 50% 45% at 15% 20%, #6abf4b 0%, #3e8f43 45%, transparent 75%), radial-gradient(ellipse 40% 50% at 90% 12%, #ffb84d 0%, transparent 65%), linear-gradient(135deg, #7a3b6e 0%, #4a2c5e 45%, #1c1330 100%)' },
   { name: 'Ocean', bg: 'radial-gradient(ellipse 45% 70% at 80% 75%, #e9a35a 0%, #b9703a 40%, transparent 75%), radial-gradient(ellipse 60% 40% at 90% 10%, #c98c8a 0%, transparent 70%), radial-gradient(ellipse 55% 85% at 25% 70%, #3f6fc0 0%, #1d3a78 45%, transparent 80%), linear-gradient(135deg, #9a7a90 0%, #3a4a85 40%, #101a3c 100%)' },
   { name: 'Mint', bg: 'radial-gradient(ellipse 50% 60% at 80% 80%, #ffdf6b 0%, transparent 65%), radial-gradient(ellipse 60% 70% at 20% 25%, #35c46a 0%, #1d8f45 45%, transparent 80%), linear-gradient(135deg, #67c7a0 0%, #2f7f6f 45%, #10302e 100%)' },
@@ -679,7 +680,7 @@ export default function Desktop() {
   const closeAllForApp = (app: AppId) => setWins((ws) => ws.filter((w) => w.app !== app));
 
   const DESK_ICONS: AppId[] = ['chrome', 'terminal', 'files', 'notes', 'calc', 'paint', 'snake', 'sets'];
-  const lockWall = { backgroundImage: WALLPAPERS[wall].bg };
+  const lockWall = { background: WALLPAPERS[wall].bg };
 
   /* ---------- boot / lock / off screens ---------- */
   if (phase === 'boot') {
