@@ -926,7 +926,6 @@ export default function Desktop() {
 
       {/* tray */}
       <div className="tray">
-        <span className="chip" title="Weather">⛅ 32°</span>
         <span className="chip" title="Date">{time.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
         <span className="chip"><b>{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</b></span>
         <span className="chip up" onClick={() => openApp('sets')} title="Settings">⚙</span>
