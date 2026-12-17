@@ -551,6 +551,17 @@ function AppBody({ w, openFile, closeWin, wall, setWall, uptime }: {
 
 const DOCK: (AppId | 'sep')[] = ['chrome', 'sep', 'terminal', 'files', 'notes', 'calc', 'sep', 'paint', 'snake', 'sets'];
 
+const PIN_PAGES: AppId[][] = [
+  ['chrome', 'terminal', 'files', 'notes'],
+  ['calc', 'paint', 'snake', 'sets'],
+];
+
+const RECENT: [string, number][] = [
+  ['readme.txt', 2],
+  ['todo.txt', 5],
+  ['notes.md', 12],
+];
+
 export default function Desktop() {
   const [phase, setPhase] = useState<'boot' | 'lock' | 'desktop'>('boot');
   const [off, setOff] = useState<null | 'sleep' | 'off'>(null);
@@ -558,6 +569,7 @@ export default function Desktop() {
   const [startOpen, setStartOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selIcon, setSelIcon] = useState<AppId | null>(null);
+  const [pinPage, setPinPage] = useState(0);
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [wall, setWall] = useState(0);
   const [time, setTime] = useState(new Date());
@@ -703,7 +715,6 @@ export default function Desktop() {
 
   /* ---------- desktop ---------- */
   const filtered = (Object.keys(APPS) as AppId[]).filter((a) => APPS[a].name.toLowerCase().includes(query.trim().toLowerCase()));
-  const recFiles = ['readme.txt', 'todo.txt', 'notes.md'];
 
   return (
     <div
@@ -777,65 +788,65 @@ export default function Desktop() {
         </div>
       ))}
 
-      {/* start menu */}
+      {/* start menu (classic two-panel) */}
       {startOpen && (
         <div className="start glass">
-          <div className="shead">
-            <GuavaLogo size={34} />
-            <input
-              placeholder="Search apps and files"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && filtered.length) { openApp(filtered[0]); setQuery(''); } }}
-              autoFocus
-            />
-          </div>
-          <div className="smid">
-            <div className="sec">{query ? 'RESULTS' : 'PINNED'}</div>
-            {query ? (
-              <div className="applist">
-              {filtered.map((a) => (
-                <button key={a} onClick={() => { openApp(a); setQuery(''); }}>
-                  <AppIcon app={a} size={30} /><span>{APPS[a].name}</span>
-                </button>
+          <div className="start-left">
+            <div className="sec">RECENT</div>
+            <div className="recent">
+              {RECENT.map(([f, d]) => (
+                <button key={f} onClick={() => openFile(f)}><b>{f}</b><small>{d} D AGO</small></button>
               ))}
-              {recFiles.filter((f) => f.includes(query.trim().toLowerCase())).map((f) => (
-                <button key={f} onClick={() => { openFile(f); setQuery(''); }}>
-                  <span className="fico doc" style={{ width: 26, height: 24 }} /><span>{f}</span>
-                </button>
-              ))}
-              </div>
-            ) : (
-              <>
-                <div className="pins">
-                {(Object.keys(APPS) as AppId[]).map((a) => (
+            </div>
+            <hr />
+            <div className="sec">PINNED</div>
+            <div className="pinned">
+              <div className="pins">
+                {PIN_PAGES[pinPage].map((a) => (
                   <button key={a} onClick={() => openApp(a)} title={APPS[a].name}>
-                    <AppIcon app={a} size={40} />
-                    <span>{APPS[a].name.replace('Google ', '')}</span>
+                    <AppIcon app={a} size={44} />
                   </button>
                 ))}
               </div>
-              <div className="sec">RECOMMENDED</div>
-              <div className="rec">
-                {recFiles.map((f) => (
-                  <button key={f} onClick={() => openFile(f)}>
-                    <span className="fico doc" /><span><b style={{ fontWeight: 500 }}>{f}</b><small style={{ display: 'block', opacity: .7, fontSize: 11 }}>Documents</small></span>
-                  </button>
-                ))}
+              <button className="next" onClick={() => setPinPage((p) => (p + 1) % PIN_PAGES.length)} title="Next">›</button>
+            </div>
+            <div className="dots">
+              {PIN_PAGES.map((_, k) => <i key={k} className={k === pinPage ? 'on' : ''} />)}
+            </div>
+            <hr />
+            <div className="start-foot">
+              <div className="pwr">
+                <button onClick={() => { setStartOpen(false); setPhase('lock'); }} title="Lock">⚿</button>
+                <button onClick={() => { setStartOpen(false); setOff('sleep'); }} title="Sleep">☾</button>
+                <button onClick={() => location.reload()} title="Restart">↻</button>
+                <button onClick={() => { setStartOpen(false); setOff('off'); }} title="Shut down">⏻</button>
               </div>
-              </>
-            )}
+              <button className="usr" title="Account">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.5" /><path d="M3 22c0-5 4-8 9-8s9 3 9 8z" /></svg>
+              </button>
+            </div>
           </div>
-          <div className="sfoot">
-            <button className="usr" title="Account">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.5" /><path d="M3 22c0-5 4-8 9-8s9 3 9 8z" /></svg>
-              guest
-            </button>
-            <div className="pwr">
-              <button onClick={() => { setStartOpen(false); setPhase('lock'); }} title="Lock">⚿</button>
-              <button onClick={() => { setStartOpen(false); setOff('sleep'); }} title="Sleep">☾</button>
-              <button onClick={() => location.reload()} title="Restart">↻</button>
-              <button onClick={() => { setStartOpen(false); setOff('off'); }} title="Shut down">⏻</button>
+          <div className="vline" />
+          <div className="start-right">
+            <div className="allhead">
+              <span className="sec">ALL APPS</span>
+              <input
+                className="start-search"
+                placeholder="Search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && filtered.length) { openApp(filtered[0]); setQuery(''); } }}
+                spellCheck={false}
+              />
+            </div>
+            <div className="applist">
+              {(Object.keys(APPS) as AppId[])
+                .filter((a) => a.toLowerCase().includes(query.trim().toLowerCase()) || APPS[a].name.toLowerCase().includes(query.trim().toLowerCase()))
+                .map((a) => (
+                  <button key={a} onClick={() => { openApp(a); setQuery(''); }}>
+                    <AppIcon app={a} size={26} /><span>{APPS[a].name}</span>
+                  </button>
+                ))}
             </div>
           </div>
         </div>

@@ -226,37 +226,35 @@ body:has(.titlebar:active) .frame, body:has(.resize-h:active) .frame { pointer-e
 .paintapp .tools button:hover { background: rgba(255,255,255,.2); }
 .paintapp canvas { flex: 1; min-height: 0; width: 100%; background: #fff; cursor: crosshair; touch-action: none; }
 
-/* start menu */
-.start { position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%); width: min(620px, 94vw); height: min(480px, 72vh); border-radius: 16px; padding: 22px 24px 16px; z-index: 9500; display: flex; flex-direction: column; gap: 12px; animation: pop .18s ease-out; background: rgba(70, 60, 90, 0.55); }
+/* start menu (classic two-panel) */
+.start { position: absolute; bottom: 82px; left: 50%; transform: translateX(-50%); width: min(560px, 94vw); height: min(320px, 70vh); border-radius: 16px; padding: 20px 22px; z-index: 9500; display: flex; gap: 16px; animation: pop .18s ease-out; background: rgba(70, 60, 90, 0.55); }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, 16px); } }
-.start .shead { display: flex; align-items: center; gap: 12px; }
-.start .shead input { flex: 1; height: 36px; border-radius: 18px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; padding: 0 16px; outline: none; font-size: 13px; user-select: text; }
-.start .shead input::placeholder { color: rgba(255,255,255,.7); }
-.start .sec { font-weight: 600; font-size: 13px; letter-spacing: .02em; }
-.start .pins { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-.start .pins button { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 10px; font-size: 12px; }
-.start .pins button:hover { background: rgba(255,255,255,.16); }
-.start .pins .appicon { width: 40px; height: 40px; }
-.start .smid { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 12px; }
-.start .applist { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; min-height: 0; }
-.start .applist button { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
-.start .applist button:hover { background: rgba(255,255,255,.14); }
-.start .applist .appicon { width: 30px; height: 30px; }
-.start .sfoot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.18); }
-.start .usr { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 6px 12px; border-radius: 8px; }
-.start .usr:hover { background: rgba(255,255,255,.14); }
-.start .usr svg { border-radius: 50%; background: rgba(255,255,255,.2); padding: 4px; }
-.start .pwr { display: flex; gap: 4px; }
-.start .pwr button { font-size: 17px; width: 38px; height: 34px; border-radius: 8px; display: grid; place-items: center; }
-.start .pwr button:hover { background: rgba(255,255,255,.18); }
-.start .rec { display: flex; flex-direction: column; gap: 6px; }
-.start .rec button { display: flex; gap: 12px; align-items: center; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
-.start .rec button:hover { background: rgba(255,255,255,.14); }
-.start .rec .fico { width: 26px; height: 24px; }
+.start hr { border: 0; border-top: 2px solid #fff; margin: 12px 0 10px; }
+.sec { font-weight: 600; font-size: 14px; letter-spacing: .02em; }
+.start-left { flex: 1.5; display: flex; flex-direction: column; min-width: 0; }
+.vline { width: 2px; background: #fff; border-radius: 1px; flex: none; }
+.start-right { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.recent { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.recent button { text-align: left; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.22); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.recent button b { font-weight: 500; } .recent small { font-size: 11px; letter-spacing: .03em; }
+.recent button:hover, .applist button:hover, .pins button:hover { background: rgba(255,255,255,.3); }
+.pinned { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.pins { display: flex; gap: 14px; align-items: center; }
+.pins button { border-radius: 10px; padding: 4px; display: grid; place-items: center; min-width: 56px; height: 56px; }
+.next { font-size: 40px; line-height: 1; width: 30px; }
+.dots { display: flex; gap: 12px; justify-content: center; margin-top: 4px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; } .dots i.on { background: #fff; }
+.start-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; }
+.pwr { display: flex; gap: 10px; } .pwr button, .usr { font-size: 22px; line-height: 1; width: 40px; height: 36px; border-radius: 8px; display: grid; place-items: center; }
+.pwr button:hover, .usr:hover { background: rgba(255,255,255,.2); }
+.allhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.start-search { width: 100%; max-width: 110px; padding: 5px 10px; border-radius: 6px; border: 0; background: rgba(255,255,255,.28); color: #fff; outline: none; font-size: 13px; user-select: text; }
+.start-search::placeholder { color: #fff; }
+.applist { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.applist button { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 14px; text-align: left; }
 
 @media (max-width: 700px) {
   .tray .chip, .widget { display: none; }
   .desk-icons { flex-direction: row; max-height: none; }
-  .start .pins { grid-template-columns: repeat(4, 1fr); }
   .filesapp .side { width: 130px; }
 }
