@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
 /* ================= types & registry ================= */
 
@@ -26,31 +26,83 @@ const WALLPAPERS = [
   { name: 'Sunset', bg: 'radial-gradient(ellipse 60% 50% at 50% 85%, #ff8a65 0%, #e0567a 40%, transparent 75%), radial-gradient(ellipse 50% 40% at 80% 15%, #ffc46b 0%, transparent 70%), linear-gradient(135deg, #ff9a8b 0%, #a14e7a 45%, #3c1a4e 100%)' },
 ];
 
-/* fake filesystem */
-type FileKind = 'doc' | 'code' | 'img' | 'audio';
-const FILES: Record<string, { name: string; kind: FileKind; size: string; content?: string }[]> = {
-  Desktop: [
-    { name: 'readme.txt', kind: 'doc', size: '2 KB', content: 'Welcome to GuavaOS!\n\nThis is a little desktop that lives entirely in your browser tab.\n\nThings to try:\n  - Drag windows by their titlebar (drag one to the very top to maximize)\n  - Resize from the bottom-right corner\n  - Open the Terminal and type "help" or "neofetch"\n  - Right-click the desktop\n  - Change the wallpaper in Settings > Personalisation\n  - Play a round of Guava Snake\n\nHave fun!\n- GuavaOS' },
-    { name: 'guava-os.png', kind: 'img', size: '1.2 MB' },
-  ],
-  Documents: [
-    { name: 'todo.txt', kind: 'doc', size: '1 KB', content: '[x] boot without a kernel panic\n[x] make the terminal say nice things\n[x] ship a fruit-themed OS\n[ ] convince mom this is a real job\n[ ] add multiplayer snake\n[ ] world domination' },
-    { name: 'numpy.py', kind: 'code', size: '3 KB', content: 'import numpy as np\n\n# stochastic guava ripeness model\ndef ripeness(days, sun=0.8):\n    r = 1 - np.exp(-sun * days / 6)\n    return np.round(r, 2)\n\nprint("ripe in", np.argmax(ripeness(np.arange(30)) == 1.0), "days")' },
-    { name: 'calc.cpp', kind: 'code', size: '4 KB', content: '#include <iostream>\n\n// classic: does this leak?\nint main() {\n    int* guava = new int(42);\n    std::cout << "the answer is " << *guava << "\\n";\n    delete guava;  // of course not\n    return 0;\n}' },
-    { name: 'notes.md', kind: 'doc', size: '1 KB', content: '# Meeting notes\n\n- The dock feels nice. Keep the bounce.\n- Terminal green: #6ee787\n- Someone asked if GuavaOS runs Doom.\n  Answer: it runs a browser. The browser runs Doom.' },
-  ],
-  Pictures: [
-    { name: 'wallpaper-guava.png', kind: 'img', size: '2.4 MB' },
-    { name: 'sunset.jpg', kind: 'img', size: '1.8 MB' },
-    { name: 'logo.png', kind: 'img', size: '56 KB' },
-    { name: 'cat-meme.png', kind: 'img', size: '900 KB' },
-  ],
-  Music: [
-    { name: 'lofi-beats.mp3', kind: 'audio', size: '5.2 MB' },
-    { name: 'synthwave-drive.mp3', kind: 'audio', size: '7.8 MB' },
-    { name: 'fruit-salad.wav', kind: 'audio', size: '31 MB' },
-  ],
+/* ============ virtual file system (indexed in localStorage) ============ */
+
+type FsKind = 'folder' | 'doc' | 'code' | 'img' | 'audio';
+type FsNode = { id: string; name: string; kind: FsKind; parent: string; content?: string; size?: string; mtime: number };
+
+const FS_KEY = 'guavaos.fs.v2';
+let nidCounter = 0;
+const nid = () => 'n' + Date.now().toString(36) + (nidCounter++).toString(36);
+
+const fsChildren = (fs: FsNode[], parent: string) =>
+  fs.filter((n) => n.parent === parent)
+    .sort((a, b) => (a.kind === 'folder' ? 0 : 1) - (b.kind === 'folder' ? 0 : 1) || a.name.localeCompare(b.name));
+
+const pathOf = (fs: FsNode[], id: string): FsNode[] => {
+  const out: FsNode[] = [];
+  let cur: FsNode | undefined = fs.find((n) => n.id === id);
+  while (cur) { out.unshift(cur); cur = fs.find((n) => n.id === cur!.parent); }
+  return out;
 };
+
+const descendantIds = (fs: FsNode[], id: string): string[] => {
+  const out: string[] = [];
+  fs.filter((n) => n.parent === id).forEach((n) => { out.push(n.id, ...descendantIds(fs, n.id)); });
+  return out;
+};
+
+const uniqueName = (taken: string[], base: string) => {
+  if (!taken.includes(base)) return base;
+  const dot = base.lastIndexOf('.');
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const ext = dot > 0 ? base.slice(dot) : '';
+  for (let i = 2; ; i++) { const c = `${stem} (${i})${ext}`; if (!taken.includes(c)) return c; }
+};
+
+const fmtText = (s: string) => (s.length < 1024 ? `${Math.max(1, Math.ceil(s.length / 10) * 10)} B` : `${(s.length / 1024).toFixed(1)} KB`);
+const nodeSize = (n: FsNode) => (n.content !== undefined ? fmtText(n.content) : n.size ?? '?');
+
+function loadFs(): FsNode[] {
+  if (typeof window === 'undefined') return seedFs();
+  try {
+    const raw = window.localStorage.getItem(FS_KEY);
+    if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.length) return parsed; }
+  } catch { /* corrupt index — reseed below */ }
+  const seeded = seedFs();
+  try { window.localStorage.setItem(FS_KEY, JSON.stringify(seeded)); } catch { /* storage full/unavailable */ }
+  return seeded;
+}
+const saveFs = (fs: FsNode[]) => { try { window.localStorage.setItem(FS_KEY, JSON.stringify(fs)); } catch { /* ignore */ } };
+
+function seedFs(): FsNode[] {
+  const t = 1734489600000;
+  return [
+    { id: 'f-desktop', name: 'Desktop', kind: 'folder', parent: 'root', mtime: t },
+    { id: 'f-docs', name: 'Documents', kind: 'folder', parent: 'root', mtime: t },
+    { id: 'f-pics', name: 'Pictures', kind: 'folder', parent: 'root', mtime: t },
+    { id: 'f-music', name: 'Music', kind: 'folder', parent: 'root', mtime: t },
+    { id: 'f-projects', name: 'Projects', kind: 'folder', parent: 'f-docs', mtime: t },
+    { id: 'f-shots', name: 'Screenshots', kind: 'folder', parent: 'f-pics', mtime: t },
+    { id: 'f-readme', name: 'readme.txt', kind: 'doc', parent: 'f-desktop', mtime: t, content: 'Welcome to GuavaOS!\n\nThis is a little desktop that lives entirely in your browser tab.\n\nThings to try:\n  - Drag windows by their titlebar (drag one to the very top to maximize)\n  - Resize from the bottom-right corner\n  - Open the Terminal and type "help" or "neofetch"\n  - In Files: right-click for New / Rename / Delete, drag on empty space to rubber-band select\n  - Files created or edited are saved in localStorage and survive a reload\n  - Change the wallpaper or theme in Settings > Personalisation\n  - Play a round of Guava Snake\n\nHave fun!\n- GuavaOS' },
+    { id: 'f-guavaos', name: 'guava-os.png', kind: 'img', parent: 'f-desktop', size: '1.2 MB', mtime: t },
+    { id: 'f-todo', name: 'todo.txt', kind: 'doc', parent: 'f-docs', mtime: t, content: '[x] boot without a kernel panic\n[x] make the terminal say nice things\n[x] ship a fruit-themed OS\n[ ] convince mom this is a real job\n[ ] add multiplayer snake\n[ ] world domination' },
+    { id: 'f-numpy', name: 'numpy.py', kind: 'code', parent: 'f-docs', mtime: t, content: 'import numpy as np\n\n# stochastic guava ripeness model\ndef ripeness(days, sun=0.8):\n    r = 1 - np.exp(-sun * days / 6)\n    return np.round(r, 2)\n\nprint("ripe in", np.argmax(ripeness(np.arange(30)) == 1.0), "days")' },
+    { id: 'f-calc', name: 'calc.cpp', kind: 'code', parent: 'f-docs', mtime: t, content: '#include <iostream>\n\n// classic: does this leak?\nint main() {\n    int* guava = new int(42);\n    std::cout << "the answer is " << *guava << "\\n";\n    delete guava;  // of course not\n    return 0;\n}' },
+    { id: 'f-notes', name: 'notes.md', kind: 'doc', parent: 'f-docs', mtime: t, content: '# Meeting notes\n\n- The dock feels nice. Keep the bounce.\n- Terminal green: #6ee787\n- Someone asked if GuavaOS runs Doom.\n  Answer: it runs a browser. The browser runs Doom.' },
+    { id: 'f-guavajs', name: 'guava.js', kind: 'code', parent: 'f-projects', mtime: t, content: '// the whole kernel, basically\nexport const boot = () => {\n  console.log("guavaOS is waking up...");\n  return Promise.resolve("ripe");\n};' },
+    { id: 'f-ideas', name: 'ideas.txt', kind: 'doc', parent: 'f-projects', mtime: t, content: 'shower thoughts:\n- a file manager is just a tree with opinions\n- localStorage is a garage with infinite shelves\n- guavas are berries. technically.' },
+    { id: 'f-wall', name: 'wallpaper-guava.png', kind: 'img', parent: 'f-pics', size: '2.4 MB', mtime: t },
+    { id: 'f-sunset', name: 'sunset.jpg', kind: 'img', parent: 'f-pics', size: '1.8 MB', mtime: t },
+    { id: 'f-logo', name: 'logo.png', kind: 'img', parent: 'f-pics', size: '56 KB', mtime: t },
+    { id: 'f-meme', name: 'cat-meme.png', kind: 'img', parent: 'f-pics', size: '900 KB', mtime: t },
+    { id: 'f-shot1', name: 'shot-001.png', kind: 'img', parent: 'f-shots', size: '480 KB', mtime: t },
+    { id: 'f-shot2', name: 'snake-highscore.png', kind: 'img', parent: 'f-shots', size: '310 KB', mtime: t },
+    { id: 'f-lofi', name: 'lofi-beats.mp3', kind: 'audio', parent: 'f-music', size: '5.2 MB', mtime: t },
+    { id: 'f-synth', name: 'synthwave-drive.mp3', kind: 'audio', parent: 'f-music', size: '7.8 MB', mtime: t },
+    { id: 'f-salad', name: 'fruit-salad.wav', kind: 'audio', parent: 'f-music', size: '31 MB', mtime: t },
+  ];
+}
 
 /* ================= small shared bits ================= */
 
@@ -140,12 +192,16 @@ const NEOFETCH_ART =
 '       \'      Uptime: since you opened the tab\n' +
 '              Theme: Pink & Guava Green';
 
-function Terminal({ onExit }: { onExit: () => void }) {
+function Terminal({ onExit, fs, updateFs }: {
+  onExit: () => void;
+  fs: FsNode[];
+  updateFs: (fn: (n: FsNode[]) => FsNode[]) => void;
+}) {
   const [lines, setLines] = useState<{ t: string; c?: string }[]>([
-    { t: 'GuavaOS Terminal [v0.2]', c: 'ok' },
+    { t: 'GuavaOS Terminal [v0.3]', c: 'ok' },
     { t: "Type 'help' to see available commands.", c: 'dim' },
   ]);
-  const [cwd, setCwd] = useState('~');
+  const [cwd, setCwd] = useState('root');
   const [cmd, setCmd] = useState('');
   const boxRef = useRef<HTMLDivElement>(null);
   const inRef = useRef<HTMLInputElement>(null);
@@ -156,22 +212,27 @@ function Terminal({ onExit }: { onExit: () => void }) {
   useEffect(() => { inRef.current?.focus(); }, []);
 
   const push = (...l: { t: string; c?: string }[]) => setLines((ls) => [...ls, ...l]);
+  const pathStr = (id: string) => (id === 'root' ? '~' : '~/' + pathOf(fs, id).map((n) => n.name).join('/'));
 
   const run = (raw: string) => {
     const input = raw.trim();
-    push({ t: `guest@guavaos:${cwd}$ ${raw}`, c: 'dim' });
+    push({ t: `guest@guavaos:${pathStr(cwd)}$ ${raw}`, c: 'dim' });
     if (!input) return;
     const [c, ...args] = input.split(/\s+/);
     const a = args.join(' ');
+    const kids = fsChildren(fs, cwd);
     switch (c) {
       case 'help':
         push(
           { t: 'available commands:' },
           { t: '  help          this menu' },
           { t: '  neofetch      system info, very important' },
-          { t: '  ls [dir]      list files' },
-          { t: '  cd <dir>      change directory (~, Desktop, Documents...)' },
-          { t: '  cat <file>    print a file' },
+          { t: '  ls [dir]      list files (folders get a trailing /)' },
+          { t: '  cd <dir>      change directory (~, .., Desktop, Documents/Projects...)' },
+          { t: '  cat <file>    print a text file' },
+          { t: '  mkdir <dir>   create a folder' },
+          { t: '  touch <file>  create an empty text file' },
+          { t: '  rm <name>     delete a file or folder' },
           { t: '  echo <text>   repeat after me' },
           { t: '  date          current date & time' },
           { t: '  whoami        identity crisis resolver' },
@@ -187,24 +248,49 @@ function Terminal({ onExit }: { onExit: () => void }) {
         push({ t: 'GuavaOS — a tiny desktop living in a browser tab. Fruit-based computing since 2025.', c: 'acc' });
         break;
       case 'ls': {
-        if (a && !(a in FILES)) { push({ t: `ls: no such directory: ${a}`, c: 'err' }); break; }
-        const list = a ? FILES[a] : cwd === '~' ? [] : FILES[cwd];
-        if (cwd === '~' && !a) push({ t: Object.keys(FILES).join('   '), c: 'ok' });
-        else if (list) push({ t: list.map((f) => f.name).join('   ') || '(empty)', c: 'ok' });
+        const target = a ? kids.find((n) => n.kind === 'folder' && n.name === a) : null;
+        if (a && !target) { push({ t: `ls: no such directory: ${a}`, c: 'err' }); break; }
+        const list = fsChildren(fs, target ? target.id : cwd);
+        push({ t: list.map((n) => (n.kind === 'folder' ? n.name + '/' : n.name)).join('   ') || '(empty)', c: 'ok' });
         break;
       }
       case 'cd': {
-        if (!a || a === '~') { setCwd('~'); break; }
-        if (!(a in FILES)) { push({ t: `cd: no such directory: ${a}`, c: 'err' }); break; }
-        setCwd(a);
+        if (!a || a === '~' || a === '/') { setCwd('root'); break; }
+        if (a === '..') { const p = fs.find((n) => n.id === cwd)?.parent; if (p) setCwd(p); break; }
+        const t = kids.find((n) => n.kind === 'folder' && n.name === a);
+        if (!t) push({ t: `cd: no such directory: ${a}`, c: 'err' });
+        else setCwd(t.id);
         break;
       }
       case 'cat': {
-        const dir = cwd === '~' ? '' : cwd;
-        const f = dir ? FILES[dir]?.find((x) => x.name === a) : undefined;
-        if (!f) push({ t: `cat: ${a || 'missing operand'}: no such file in ${cwd}`, c: 'err' });
+        const f = kids.find((n) => n.name === a);
+        if (!f) push({ t: `cat: ${a || 'missing operand'}: no such file in ${pathStr(cwd)}`, c: 'err' });
+        else if (f.kind === 'folder') push({ t: `cat: ${a}: is a directory`, c: 'err' });
         else if (f.content === undefined) push({ t: `cat: ${a}: binary file (cat refuses)`, c: 'err' });
         else f.content.split('\n').forEach((l) => push({ t: l }));
+        break;
+      }
+      case 'mkdir': {
+        if (!a) { push({ t: 'mkdir: missing operand', c: 'err' }); break; }
+        const name = uniqueName(kids.map((n) => n.name), a);
+        updateFs((n) => [...n, { id: nid(), name, kind: 'folder', parent: cwd, mtime: Date.now() }]);
+        push({ t: `created ${name}/`, c: 'ok' });
+        break;
+      }
+      case 'touch': {
+        if (!a) { push({ t: 'touch: missing operand', c: 'err' }); break; }
+        const name = uniqueName(kids.map((n) => n.name), a);
+        updateFs((n) => [...n, { id: nid(), name, kind: 'doc', parent: cwd, content: '', mtime: Date.now() }]);
+        push({ t: `created ${name}`, c: 'ok' });
+        break;
+      }
+      case 'rm': {
+        if (!a) { push({ t: 'rm: missing operand', c: 'err' }); break; }
+        const t = kids.find((n) => n.name === a);
+        if (!t) { push({ t: `rm: no such file or directory: ${a}`, c: 'err' }); break; }
+        const doomed = new Set([t.id, ...descendantIds(fs, t.id)]);
+        updateFs((n) => n.filter((x) => !doomed.has(x.id)));
+        push({ t: `removed ${a}`, c: 'ok' });
         break;
       }
       case 'echo': push({ t: a || '' }); break;
@@ -225,7 +311,7 @@ function Terminal({ onExit }: { onExit: () => void }) {
     <div className="termapp" ref={boxRef} onClick={() => inRef.current?.focus()}>
       {lines.map((l, k) => <div key={k} className={'ln ' + (l.c || '')}>{l.t}</div>)}
       <div className="promptline">
-        <span className="prompt">guest@guavaos:{cwd}$</span>
+        <span className="prompt">guest@guavaos:{pathStr(cwd)}$</span>
         <input
           ref={inRef}
           value={cmd}
@@ -241,37 +327,241 @@ function Terminal({ onExit }: { onExit: () => void }) {
 
 /* ================= files ================= */
 
-function FilesApp({ onOpenFile }: { onOpenFile: (name: string) => void }) {
-  const [dir, setDir] = useState('Documents');
-  const [sel, setSel] = useState<string | null>(null);
-  const items = FILES[dir];
-  const f = items.find((x) => x.name === sel);
+const FICO: Record<FsKind, string> = { folder: 'folder', doc: 'doc', code: 'code', img: 'img', audio: 'img' };
+
+function FilesApp({ onOpenFile, fs, updateFs }: {
+  onOpenFile: (id: string) => void;
+  fs: FsNode[];
+  updateFs: (fn: (n: FsNode[]) => FsNode[]) => void;
+}) {
+  const [cwd, setCwd] = useState('root');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set(['f-docs']));
+  const [menu, setMenu] = useState<null | { x: number; y: number; id: string | null }>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState('');
+  const [hint, setHint] = useState('');
+  const [band, setBand] = useState<null | { x: number; y: number; w: number; h: number }>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const items = fsChildren(fs, cwd);
+  const flashHint = (t: string) => {
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    setHint(t);
+    hintTimer.current = setTimeout(() => setHint(''), 2600);
+  };
+
+  /* close the context menu on any click elsewhere */
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.fmenu')) setMenu(null); };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
+  }, [menu]);
+
+  const nav = (id: string) => { setCwd(id); setSel(new Set()); setRenaming(null); };
+
+  const openNode = (n: FsNode) => {
+    if (n.kind === 'folder') { nav(n.id); return; }
+    if (n.kind === 'doc' || n.kind === 'code') { onOpenFile(n.id); return; }
+    flashHint(`${n.name} — no app can open ${n.kind} files yet (the fruit is still ripening)`);
+  };
+
+  /* ----- create / rename / delete ----- */
+  const create = (kind: 'folder' | 'doc') => {
+    const base = kind === 'folder' ? 'New Folder' : 'New Text.txt';
+    const name = uniqueName(items.map((n) => n.name), base);
+    const node: FsNode = kind === 'folder'
+      ? { id: nid(), name, kind: 'folder', parent: cwd, mtime: Date.now() }
+      : { id: nid(), name, kind: 'doc', parent: cwd, content: '', mtime: Date.now() };
+    updateFs((ns) => [...ns, node]);
+    setSel(new Set([node.id]));
+    setRenaming(node.id);
+    setRenameVal(name);
+  };
+
+  const commitRename = () => {
+    if (!renaming) return;
+    const node = fs.find((n) => n.id === renaming);
+    const v = renameVal.trim();
+    if (node && v && v !== node.name && !items.some((n) => n.name === v && n.id !== node.id)) {
+      updateFs((ns) => ns.map((n) => (n.id === node.id ? { ...n, name: v, mtime: Date.now() } : n)));
+    }
+    setRenaming(null);
+  };
+
+  const delNodes = (ids: string[]) => {
+    const doomed = new Set<string>();
+    ids.forEach((id) => { doomed.add(id); descendantIds(fs, id).forEach((d) => doomed.add(d)); });
+    updateFs((ns) => ns.filter((n) => !doomed.has(n.id)));
+    setSel(new Set());
+  };
+
+  /* ----- rubber-band selection ----- */
+  const startBand = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.item, .fmenu, input')) return;
+    const g = gridRef.current;
+    if (!g) return;
+    const r = g.getBoundingClientRect();
+    const p0 = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (!e.ctrlKey && !e.metaKey) setSel(new Set());
+    const move = (ev: PointerEvent) => {
+      const p1 = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+      const bx = Math.min(p0.x, p1.x), by = Math.min(p0.y, p1.y);
+      const bw = Math.abs(p1.x - p0.x), bh = Math.abs(p1.y - p0.y);
+      setBand({ x: bx, y: by, w: bw, h: bh });
+      const ns = new Set<string>(e.ctrlKey || e.metaKey ? sel : []);
+      g.querySelectorAll<HTMLElement>('.item').forEach((el) => {
+        const ir = el.getBoundingClientRect();
+        const ix = ir.left - r.left, iy = ir.top - r.top;
+        if (ix < bx + bw && ix + ir.width > bx && iy < by + bh && iy + ir.height > by) ns.add(el.dataset.id ?? '');
+      });
+      ns.delete('');
+      setSel(ns);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setBand(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const openCtx = (e: React.MouseEvent, id: string | null) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (id && !sel.has(id)) setSel(new Set([id]));
+    setMenu({ x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 260), id });
+  };
+
+  /* ----- folder tree (recursive) ----- */
+  const renderTree = (parent: string, depth: number): JSX.Element[] =>
+    fsChildren(fs, parent).filter((n) => n.kind === 'folder').map((n) => (
+      <Fragment key={n.id}>
+        <button
+          className={'trow' + (cwd === n.id ? ' on' : '')}
+          style={{ paddingLeft: 8 + depth * 14 }}
+          onClick={() => nav(n.id)}
+          onDoubleClick={() => setExpanded((s) => { const ns = new Set(s); ns.has(n.id) ? ns.delete(n.id) : ns.add(n.id); return ns; })}
+          onContextMenu={(e) => openCtx(e, n.id)}
+          title={n.name}
+        >
+          <span
+            className="caret"
+            onClick={(e) => { e.stopPropagation(); setExpanded((s) => { const ns = new Set(s); ns.has(n.id) ? ns.delete(n.id) : ns.add(n.id); return ns; }); }}
+          >
+            {expanded.has(n.id) ? '▾' : '▸'}
+          </span>
+          <span className="fico folder" />
+          <span className="tname">{n.name}</span>
+        </button>
+        {expanded.has(n.id) && renderTree(n.id, depth + 1)}
+      </Fragment>
+    ));
+
+  const crumb = cwd === 'root' ? [] : pathOf(fs, cwd);
+  const menuNode = menu?.id ? fs.find((n) => n.id === menu.id) : undefined;
+
   return (
     <div className="filesapp">
       <div className="side">
-        {Object.keys(FILES).map((d) => (
-          <button key={d} className={d === dir ? 'on' : ''} onClick={() => { setDir(d); setSel(null); }}>
-            <span className="fico folder" />{d}
-          </button>
-        ))}
+        <div className="sidehead">FOLDERS</div>
+        <button className={'trow' + (cwd === 'root' ? ' on' : '')} style={{ paddingLeft: 8 }} onClick={() => nav('root')}>
+          <span className="caret" style={{ visibility: 'hidden' }}>▸</span>
+          <span className="fico home" />
+          <span className="tname">Home</span>
+        </button>
+        {renderTree('root', 1)}
       </div>
       <div className="main">
-        <div className="crumb">Home / {dir}</div>
-        <div className="grid">
-          {items.map((it) => (
-            <button key={it.name} className="item" onClick={() => setSel(it.name)} onDoubleClick={() => onOpenFile(it.name)}>
-              <span className={'fico big ' + (it.kind === 'img' || it.kind === 'audio' ? 'img' : it.kind === 'code' ? 'code' : 'doc')}>
-                {it.kind === 'code' ? '</>' : ''}
-              </span>
-              {it.name}
-            </button>
+        <div className="ftoolbar">
+          <button onClick={() => create('folder')} title="New folder">+ New folder</button>
+          <button onClick={() => create('doc')} title="New text file">+ New file</button>
+          <span className="sp" />
+          <button
+            disabled={!sel.size}
+            onClick={() => { if (sel.size) delNodes([...sel]); }}
+            title="Delete selected"
+          >
+            Delete{sel.size > 1 ? ` (${sel.size})` : ''}
+          </button>
+        </div>
+        <div className="crumb">
+          <button className={'crumbbtn' + (cwd === 'root' ? ' on' : '')} onClick={() => nav('root')}>Home</button>
+          {crumb.map((n) => (
+            <span key={n.id}> › <button className={'crumbbtn' + (cwd === n.id ? ' on' : '')} onClick={() => nav(n.id)}>{n.name}</button></span>
           ))}
-          {items.length === 0 && <div style={{ gridColumn: '1/-1', color: '#889', fontSize: 13 }}>This folder is empty.</div>}
+        </div>
+        <div className="grid" ref={gridRef} onPointerDown={startBand} onContextMenu={(e) => openCtx(e, null)}>
+          {items.map((n) => (
+            <div
+              key={n.id}
+              data-id={n.id}
+              className={'item' + (sel.has(n.id) ? ' sel' : '')}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => { if (e.ctrlKey || e.metaKey) setSel((s) => { const ns = new Set(s); ns.has(n.id) ? ns.delete(n.id) : ns.add(n.id); return ns; }); else setSel(new Set([n.id])); }}
+              onDoubleClick={() => openNode(n)}
+              onContextMenu={(e) => openCtx(e, n.id)}
+              title={n.kind === 'folder' ? `${n.name} — double-click to open` : `${n.name} · ${nodeSize(n)}`}
+            >
+              <span className={'fico big ' + FICO[n.kind]}>{n.kind === 'code' ? '</>' : ''}</span>
+              {renaming === n.id ? (
+                <input
+                  autoFocus
+                  value={renameVal}
+                  onChange={(e) => setRenameVal(e.target.value)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(null); }}
+                  onBlur={commitRename}
+                />
+              ) : (
+                <span className="itemname">{n.name}</span>
+              )}
+              {n.kind !== 'folder' && <span className="itemsize">{nodeSize(n)}</span>}
+            </div>
+          ))}
+          {items.length === 0 && <div style={{ gridColumn: '1/-1', color: '#889', fontSize: 13 }}>This folder is empty. Right-click → New to create something.</div>}
+          {band && <div className="fselbox" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}
         </div>
         <div className="status">
-          {f ? `${f.name} — ${f.size}${f.content !== undefined ? ' · double-click to edit in Notepad' : ''}` : `${items.length} item${items.length === 1 ? '' : 's'}`}
+          {hint
+            ? <span style={{ color: '#c2554f' }}>{hint}</span>
+            : sel.size > 1
+              ? `${sel.size} items selected`
+              : sel.size === 1
+                ? (() => { const n = items.find((x) => x.id === [...sel][0]); return n ? `${n.name} — ${n.kind === 'folder' ? 'folder' : nodeSize(n)}${n.content !== undefined ? ' · double-click to edit in Notepad' : ''}` : `${items.length} item${items.length === 1 ? '' : 's'}`; })()
+                : `${items.length} item${items.length === 1 ? '' : 's'}`}
         </div>
       </div>
+      {menu && (
+        <div className="fmenu" style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
+          {menuNode ? (
+            <>
+              <button onClick={() => { setMenu(null); openNode(menuNode); }}><span className="cico">↗</span>Open</button>
+              {menuNode.kind === 'doc' || menuNode.kind === 'code' ? (
+                <button onClick={() => { setMenu(null); onOpenFile(menuNode.id); }}><span className="cico">✎</span>Open in Notepad</button>
+              ) : menuNode.kind === 'folder' ? (
+                <button onClick={() => { setMenu(null); nav(menuNode.id); }}><span className="cico">▤</span>Open folder</button>
+              ) : null}
+              <button onClick={() => { setMenu(null); setRenaming(menuNode.id); setRenameVal(menuNode.name); }}><span className="cico">A</span>Rename</button>
+              <hr />
+              <button className="danger" onClick={() => { setMenu(null); delNodes([menuNode.id]); }}><span className="cico">✕</span>Delete</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => { setMenu(null); create('folder'); }}><span className="cico">▤</span>New folder</button>
+              <button onClick={() => { setMenu(null); create('doc'); }}><span className="cico">✎</span>New text file</button>
+              <hr />
+              <button onClick={() => { setMenu(null); setSel(new Set(items.map((n) => n.id))); }}><span className="cico">☐</span>Select all</button>
+              {sel.size > 0 && (
+                <button className="danger" onClick={() => { setMenu(null); delNodes([...sel]); }}><span className="cico">✕</span>Delete selected ({sel.size})</button>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -333,21 +623,43 @@ function CalcApp() {
 
 /* ================= notepad ================= */
 
-function NotepadApp({ file }: { file?: string }) {
-  const dir = file && Object.keys(FILES).find((d) => FILES[d].some((x) => x.name === file));
-  const f = dir && file ? FILES[dir].find((x) => x.name === file) : undefined;
+function NotepadApp({ fileId, fs, updateFs }: {
+  fileId?: string;
+  fs: FsNode[];
+  updateFs: (fn: (n: FsNode[]) => FsNode[]) => void;
+}) {
+  const f = fileId ? fs.find((n) => n.id === fileId) : undefined;
   const [text, setText] = useState(f?.content ?? '');
-  const [name] = useState(f?.name ?? 'untitled.txt');
+  const [saved, setSaved] = useState(true);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const parentName = f ? (f.parent === 'root' ? 'Home' : fs.find((n) => n.id === f.parent)?.name ?? '') : '';
+
+  const save = () => {
+    if (!f) return;
+    updateFs((ns) => ns.map((n) => (n.id === f.id ? { ...n, content: text, mtime: Date.now() } : n)));
+    setSaved(true);
+  };
+
   return (
     <div className="notesapp">
       <div className="bar">
-        <b>{name}</b>
-        {f ? <span style={{ color: '#889' }}>· from {dir}</span> : <span style={{ color: '#889' }}>· new</span>}
+        <b>{f?.name ?? 'untitled.txt'}</b>
+        {f ? <span style={{ color: '#889' }}>· {parentName}</span> : <span style={{ color: '#889' }}>· new</span>}
         <span className="sp" />
+        {f && (
+          <button className="savebtn" onClick={save} title="Save to localStorage (Ctrl+S)">
+            {saved ? 'Saved' : 'Save'}
+          </button>
+        )}
         <span>{text.split('\n').length} lines · {words} words</span>
       </div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Start typing…" spellCheck={false} />
+      <textarea
+        value={text}
+        onChange={(e) => { setText(e.target.value); setSaved(false); }}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); } }}
+        placeholder="Start typing…"
+        spellCheck={false}
+      />
     </div>
   );
 }
@@ -544,17 +856,18 @@ function PaintApp() {
 
 /* ================= app content switch ================= */
 
-function AppBody({ w, openFile, closeWin, wall, setWall, theme, setTheme, uptime }: {
-  w: Win; openFile: (name: string) => void; closeWin: (id: number) => void;
+function AppBody({ w, openFile, closeWin, fs, updateFs, wall, setWall, theme, setTheme, uptime }: {
+  w: Win; openFile: (id: string) => void; closeWin: (id: number) => void;
+  fs: FsNode[]; updateFs: (fn: (n: FsNode[]) => FsNode[]) => void;
   wall: number; setWall: (i: number) => void;
   theme: 'light' | 'dark'; setTheme: (t: 'light' | 'dark') => void; uptime: number;
 }) {
   switch (w.app) {
     case 'chrome': return <Browser />;
-    case 'terminal': return <Terminal onExit={() => closeWin(w.id)} />;
-    case 'files': return <FilesApp onOpenFile={openFile} />;
+    case 'terminal': return <Terminal onExit={() => closeWin(w.id)} fs={fs} updateFs={updateFs} />;
+    case 'files': return <FilesApp onOpenFile={openFile} fs={fs} updateFs={updateFs} />;
     case 'calc': return <CalcApp />;
-    case 'notes': return <NotepadApp file={w.extra} />;
+    case 'notes': return <NotepadApp key={w.extra ?? 'blank'} fileId={w.extra} fs={fs} updateFs={updateFs} />;
     case 'sets': return <SettingsApp wall={wall} setWall={setWall} theme={theme} setTheme={setTheme} uptime={uptime} />;
     case 'snake': return <SnakeApp />;
     case 'paint': return <PaintApp />;
@@ -571,9 +884,9 @@ const PIN_PAGES: AppId[][] = [
 ];
 
 const RECENT: [string, number][] = [
-  ['readme.txt', 2],
-  ['todo.txt', 5],
-  ['notes.md', 12],
+  ['f-readme', 2],
+  ['f-todo', 5],
+  ['f-notes', 12],
 ];
 
 export default function Desktop() {
@@ -588,6 +901,9 @@ export default function Desktop() {
   const [wall, setWall] = useState(0);
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [appsOpen, setAppsOpen] = useState(false);
+  const [fs, setFs] = useState<FsNode[]>(() => loadFs());
+  const updateFs = (fn: (n: FsNode[]) => FsNode[]) =>
+    setFs((prev) => { const next = fn(prev); saveFs(next); return next; });
   const [time, setTime] = useState(new Date());
   const [bootedAt] = useState(() => Date.now());
   const [uptime, setUptime] = useState(0);
@@ -677,9 +993,9 @@ export default function Desktop() {
       w, h, z: ++zTop.current, min: false, max: false, extra,
     }]);
   };
-  const openFile = (name: string) => {
-    const f = Object.values(FILES).flat().find((x) => x.name === name);
-    if (f && f.content !== undefined) openApp('notes', name);
+  const openFile = (id: string) => {
+    const f = fs.find((n) => n.id === id);
+    if (f && (f.kind === 'doc' || f.kind === 'code')) openApp('notes', id);
     else openApp('files');
   };
 
@@ -784,14 +1100,14 @@ export default function Desktop() {
             onDoubleClick={() => patch(w.id, { max: !w.max })}
           >
             <AppIcon app={w.app} size={18} />
-            <span className="title">{APPS[w.app].name}{w.app === 'notes' && w.extra ? ' — ' + w.extra : ''}</span>
+            <span className="title">{APPS[w.app].name}{w.app === 'notes' && w.extra ? ' — ' + (fs.find((n) => n.id === w.extra)?.name ?? 'untitled') : ''}</span>
             <div className="ctrls">
               <button onClick={() => patch(w.id, { min: true })}>—</button>
               <button onClick={() => patch(w.id, { max: !w.max })}>{w.max ? '❐' : '☐'}</button>
               <button className="x" onClick={() => close(w.id)}>✕</button>
             </div>
           </div>
-          <AppBody w={w} openFile={openFile} closeWin={close} wall={wall} setWall={setWall} theme={theme} setTheme={setTheme} uptime={uptime} />
+          <AppBody w={w} openFile={openFile} closeWin={close} fs={fs} updateFs={updateFs} wall={wall} setWall={setWall} theme={theme} setTheme={setTheme} uptime={uptime} />
           {!w.max && (
             <div
               className="resize-h"
@@ -810,8 +1126,8 @@ export default function Desktop() {
           <div className="start-left">
             <div className="sec">RECENT</div>
             <div className="recent">
-              {RECENT.map(([f, d]) => (
-                <button key={f} onClick={() => openFile(f)}><b>{f}</b><small>{d} D AGO</small></button>
+              {RECENT.map(([id, d]) => (
+                <button key={id} onClick={() => openFile(id)}><b>{fs.find((n) => n.id === id)?.name ?? id}</b><small>{d} D AGO</small></button>
               ))}
             </div>
             <hr />

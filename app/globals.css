@@ -154,25 +154,48 @@ body:has(.titlebar:active) .frame, body:has(.resize-h:active) .frame { pointer-e
 .termapp input { flex: 1; background: none; border: 0; outline: none; color: #e6edf3; font: inherit; user-select: text; }
 .termapp .glogo { color: #ff8fa8; white-space: pre; line-height: 1.15; font-size: 11px; }
 
-/* files */
-.filesapp { flex: 1; display: flex; min-height: 0; background: #f6f7fb; color: #222; }
-.filesapp .side { width: 168px; flex: none; background: rgba(255,255,255,.75); border-right: 1px solid #e2e5ee; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+/* files (v2: tree + rubber band + ctx menu) */
+.filesapp { flex: 1; display: flex; min-height: 0; background: #f6f7fb; color: #222; position: relative; }
+.filesapp .side { width: 176px; flex: none; background: rgba(255,255,255,.75); border-right: 1px solid #e2e5ee; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.filesapp .sidehead { font-size: 10px; letter-spacing: .1em; color: #8a93a8; padding: 2px 10px 6px; }
+.filesapp .trow { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px; font-size: 13px; color: #333; text-align: left; width: 100%; }
+.filesapp .trow:hover { background: rgba(0,0,0,.06); }
+.filesapp .trow.on { background: rgba(77,140,255,.14); color: #1657c8; font-weight: 600; }
+.filesapp .trow .caret { width: 12px; text-align: center; font-size: 10px; color: #7a8496; flex: none; }
+.filesapp .trow .tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filesapp .trow .fico.home { background: linear-gradient(145deg, #9aa5b8, #5f6b80); border-radius: 4px; width: 18px; height: 16px; }
 .fico { width: 18px; height: 16px; flex: none; }
-.fico.folder { background: linear-gradient(#ffd45e, #f5a623); clip-path: polygon(0 12%, 40% 12%, 48% 28%, 100% 28%, 100% 90%, 0 90%); border-radius: 2px; }
+.fico.folder { background: linear-gradient(#ffd45e, #f5a623); clip-path: polygon(0 12%, 40% 12%, 48% 28%, 100% 28%, 100% 92%, 0 92%); border-radius: 2px; }
 .fico.doc { background: linear-gradient(#eef2ff, #c9d4f8); border-radius: 3px; position: relative; }
 .fico.doc::after { content: ''; position: absolute; left: 22%; top: 22%; right: 22%; height: 7%; background: #7a8cc8; box-shadow: 0 18px 0 #7a8cc8, 0 36px 0 #7a8cc8; }
 .fico.code { background: #22262f; color: #6ee787; border-radius: 4px; display: grid; place-items: center; font-family: monospace; font-size: 9px; }
 .fico.img { background: linear-gradient(135deg, #ff8fa8, #ffd45e 60%, #6abf4b); border-radius: 4px; }
 .fico.big { width: 44px; height: 38px; }
-.filesapp .side button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: #333; text-align: left; }
-.filesapp .side button:hover { background: rgba(0,0,0,.06); }
-.filesapp .side button.on { background: rgba(77,140,255,.14); color: #1657c8; font-weight: 600; }
 .filesapp .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.filesapp .crumb { padding: 10px 14px; font-size: 13px; color: #556; border-bottom: 1px solid #e2e5ee; background: rgba(255,255,255,.6); }
-.filesapp .grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 14px; align-content: start; }
-.filesapp .item { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 8px; font-size: 12px; text-align: center; color: #333; word-break: break-all; }
+.filesapp .ftoolbar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #e2e5ee; background: rgba(255,255,255,.6); }
+.filesapp .ftoolbar .sp { flex: 1; }
+.filesapp .ftoolbar button { font-size: 12px; padding: 5px 11px; border-radius: 7px; background: rgba(0,0,0,.05); color: #333; }
+.filesapp .ftoolbar button:hover:not(:disabled) { background: rgba(0,0,0,.1); }
+.filesapp .ftoolbar button:disabled { opacity: .4; cursor: default; }
+.filesapp .crumb { padding: 8px 14px; font-size: 13px; color: #556; border-bottom: 1px solid #e2e5ee; background: rgba(255,255,255,.6); display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.filesapp .crumbbtn { font-size: 13px; color: #448; padding: 2px 5px; border-radius: 5px; }
+.filesapp .crumbbtn:hover { background: rgba(0,0,0,.07); }
+.filesapp .crumbbtn.on { color: #1657c8; font-weight: 600; }
+.filesapp .grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 14px; align-content: start; position: relative; user-select: none; }
+.filesapp .item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 9px; border-radius: 8px; font-size: 12px; text-align: center; color: #333; word-break: break-all; cursor: default; border: 1px solid transparent; }
 .filesapp .item:hover { background: rgba(0,0,0,.06); }
+.filesapp .item.sel { background: rgba(108,176,255,.22); border-color: rgba(108,176,255,.45); }
+.filesapp .item .itemname { max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filesapp .item .itemsize { font-size: 10px; color: #99a; }
+.filesapp .item input { width: 88px; font-size: 12px; border: 1px solid #4d8cff; border-radius: 4px; padding: 2px 4px; outline: none; user-select: text; text-align: center; color: #222; background: #fff; }
+.filesapp .fselbox { position: absolute; border: 1px solid rgba(108,176,255,.8); background: rgba(108,176,255,.18); pointer-events: none; z-index: 5; border-radius: 2px; }
 .filesapp .status { padding: 7px 14px; font-size: 12px; color: #667; border-top: 1px solid #e2e5ee; background: rgba(255,255,255,.6); }
+.fmenu { position: fixed; min-width: 200px; padding: 6px; border-radius: 10px; z-index: 99000; font-size: 13px; color: #fff; animation: ctxpop .12s ease-out; background: rgba(44, 48, 66, 0.95); border: 1px solid rgba(255,255,255,.15); box-shadow: 0 14px 44px rgba(0,0,0,.45); }
+.fmenu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border-radius: 7px; }
+.fmenu button:hover { background: rgba(255,255,255,.14); }
+.fmenu button.danger:hover { background: rgba(232,17,35,.55); }
+.fmenu hr { border: 0; border-top: 1px solid rgba(255,255,255,.16); margin: 5px 8px; }
+.fmenu .cico { width: 16px; text-align: center; flex: none; font-size: 12px; }
 
 /* calculator */
 .calcapp { flex: 1; display: flex; flex-direction: column; background: #16181f; min-height: 0; }
@@ -191,6 +214,8 @@ body:has(.titlebar:active) .frame, body:has(.resize-h:active) .frame { pointer-e
 .notesapp .bar { display: flex; gap: 8px; align-items: center; padding: 7px 12px; background: #f1f1e8; border-bottom: 1px solid #e3e3d6; color: #444; font-size: 12px; }
 .notesapp .bar b { font-weight: 600; }
 .notesapp .bar .sp { flex: 1; }
+.notesapp .bar .savebtn { font-size: 12px; padding: 3px 12px; border-radius: 6px; background: rgba(77,140,255,.15); color: #1657c8; }
+.notesapp .bar .savebtn:hover { background: rgba(77,140,255,.28); }
 .notesapp textarea { flex: 1; border: 0; outline: none; resize: none; padding: 16px 18px; background: transparent; color: #222; font-family: 'Consolas', monospace; font-size: 14px; line-height: 1.6; user-select: text; min-height: 0; }
 
 /* settings */
